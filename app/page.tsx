@@ -34,6 +34,9 @@ export default function Page() {
     if (VIEWS.some((v) => v[0] === h)) setView(h);
     try { setThm(localStorage.getItem("dp-theme") || "Auto"); } catch {}
     if (u) { setInput(u); lookup(u); }
+    const onHash = () => { const h = location.hash.slice(1); if (VIEWS.some((v) => v[0] === h)) setView(h); };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
   }, []);
   useEffect(() => {
     const r = document.documentElement; thm === "Auto" ? r.removeAttribute("data-theme") : r.setAttribute("data-theme", thm.toLowerCase());

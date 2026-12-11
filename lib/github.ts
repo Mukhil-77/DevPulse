@@ -41,7 +41,7 @@ export async function getProfile(login: string) {
     gh(`/users/${login}`),
     gh(`/users/${login}/repos?per_page=100&sort=pushed`),
     gh(`/search/issues?q=author:${login}+type:pr&sort=updated&order=desc&per_page=40`).catch(() => ({ items: [] })),
-    gh(`/users/${login}/events/public?per_page=100&page=1`),
+    gh(`/users/${login}/events/public?per_page=100&page=1`).catch(() => []),
     gh(`/users/${login}/events/public?per_page=100&page=2`).catch(() => []),
     gh(`/users/${login}/events/public?per_page=100&page=3`).catch(() => []),
   ]);
