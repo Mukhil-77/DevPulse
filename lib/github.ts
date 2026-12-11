@@ -1,5 +1,5 @@
 const TOKEN = process.env.GITHUB_TOKEN;
-const hdr = (t?: string): Record<string, string> => ({ Accept: "application/vnd.github+json", ...(t ? { Authorization: `Bearer ${t}` } : {}) });
+const H: Record<string, string> = { Accept: "application/vnd.github+json", ...(TOKEN ? { Authorization: `Bearer ${TOKEN}` } : {}) };
 
 export function parseUser(input: string): string | null {
   const s = input.trim();
@@ -7,8 +7,8 @@ export function parseUser(input: string): string | null {
   return m ? m[1] : null;
 }
 
-async function gh(path: string, tok?: string) {
-  const res = await fetch("https://api.github.com" + path, { headers: hdr(tok), next: { revalidate: 600 } });
+async function gh(path: string) {
+  const res = await fetch("https://api.github.com" + path, { headers: H, next: { revalidate: 600 } });
   if (res.status === 404) throw new Error("NOT_FOUND");
   if (res.status === 403 || res.status === 429) throw new Error("RATE_LIMIT");
   if (!res.ok) throw new Error("GitHub returned " + res.status);
@@ -18,11 +18,11 @@ async function gh(path: string, tok?: string) {
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const wd = (iso: string) => (new Date(iso).getUTCDay() + 6) % 7; // Mon=0
 
-async function heatmap(login: string, events: any[], tok?: string) {
-  if (tok) {
+async function heatmap(login: string, events: any[]) {
+  if (TOKEN) {
     try {
       const res = await fetch("https://api.github.com/graphql", {
-        method: "POST", cache: "no-store", headers: { ...hdr(tok), "Content-Type": "application/json" },
+        method: "POST", cache: "no-store", headers: { ...H, "Content-Type": "application/json" },
         body: JSON.stringify({ query: "query($l:String!){user(login:$l){contributionsCollection{contributionCalendar{totalContributions weeks{contributionDays{date contributionCount}}}}}}", variables: { l: login } }),
       });
       const c = (await res.json()).data?.user?.contributionsCollection?.contributionCalendar;
@@ -36,15 +36,14 @@ async function heatmap(login: string, events: any[], tok?: string) {
   return { source: "recent", total: days.reduce((a, d) => a + d.count, 0), days };
 }
 
-export async function getProfile(login: string, token: string | undefined = TOKEN, self = false) {
-  const g = (p: string) => gh(p, token);
+export async function getProfile(login: string) {
   const [u, repos, prSearch, e1, e2, e3] = await Promise.all([
-    g(`/users/${login}`),
-    g(self ? "/user/repos?per_page=100&sort=pushed&affiliation=owner" : `/users/${login}/repos?per_page=100&sort=pushed`),
-    g(`/search/issues?q=author:${login}+type:pr&sort=updated&order=desc&per_page=40`).catch(() => ({ items: [] })),
-    g(`/users/${login}/events${self ? "" : "/public"}?per_page=100&page=1`),
-    g(`/users/${login}/events${self ? "" : "/public"}?per_page=100&page=2`).catch(() => []),
-    g(`/users/${login}/events${self ? "" : "/public"}?per_page=100&page=3`).catch(() => []),
+    gh(`/users/${login}`),
+    gh(`/users/${login}/repos?per_page=100&sort=pushed`),
+    gh(`/search/issues?q=author:${login}+type:pr&sort=updated&order=desc&per_page=40`).catch(() => ({ items: [] })),
+    gh(`/users/${login}/events/public?per_page=100&page=1`),
+    gh(`/users/${login}/events/public?per_page=100&page=2`).catch(() => []),
+    gh(`/users/${login}/events/public?per_page=100&page=3`).catch(() => []),
   ]);
   const events: any[] = [...e1, ...e2, ...e3];
   const own = (repos as any[]).filter((r) => !r.fork);
@@ -87,7 +86,7 @@ export async function getProfile(login: string, token: string | undefined = TOKE
     repos: repoList, prs, health, langs, weekday: wk,
     mix: [...mix].sort((a, b) => b[1] - a[1]).map(([name, value]) => ({ name, value })),
     activeRepos: [...rc].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name, commits]) => ({ name, commits })),
-    heat: await heatmap(login, events, token),
+    heat: await heatmap(login, events),
     window: { commits30, activeDays: active.size, prsOpened },
     totals: { stars: own.reduce((a, r) => a + r.stargazers_count, 0), forks: own.reduce((a, r) => a + r.forks_count, 0) },
   };

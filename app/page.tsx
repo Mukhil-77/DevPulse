@@ -1,13 +1,12 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { Heat, Line, Stack } from "@/components/Charts";
-const MK: Record<string, string> = { Stars: "stars", Followers: "followers", "Commits (30d)": "commits30", "Open PRs": "open_prs" };
+import { Heat, Stack } from "@/components/Charts";
 
 const LC: Record<string, string> = { TypeScript: "#4a8bf5", JavaScript: "#f0c040", Go: "#2cc4ae", Rust: "#e0803a", Python: "#3b82c4", Shell: "#8a9a2b", Zig: "#c4487a", Java: "#c4487a", "C++": "#7b5cc4", C: "#7b5cc4", Ruby: "#cc3b32", Swift: "#e0803a" };
 const col = (l: string | null) => (l && LC[l]) || "#9aa7b0";
 const fmt = (n: number) => (n >= 1000 ? (n / 1000).toFixed(1).replace(".0", "") + "k" : String(n));
 const ago = (iso: string) => { const h = (Date.now() - +new Date(iso)) / 36e5; return h < 1 ? "just now" : h < 24 ? Math.round(h) + "h ago" : h < 336 ? Math.round(h / 24) + "d ago" : h < 1440 ? Math.round(h / 168) + "w ago" : Math.round(h / 720) + "mo ago"; };
-const VIEWS = [["overview", "Overview"], ["repositories", "Repositories"], ["pull-requests", "Pull requests"], ["patterns", "Activity patterns"], ["trends", "Trends"], ["insights", "AI insights"], ["preferences", "Preferences"]];
+const VIEWS = [["overview", "Overview"], ["repositories", "Repositories"], ["pull-requests", "Pull requests"], ["patterns", "Activity patterns"], ["insights", "AI insights"], ["preferences", "Preferences"]];
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 function Tabs({ v, opts, on }: { v: string; opts: string[]; on: (s: string) => void }) {
@@ -18,7 +17,6 @@ export default function Page() {
   const [input, setInput] = useState(""), [d, setD] = useState<any>(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
   const [view, setView] = useState("overview"), [rq, setRq] = useState(""), [rl, setRl] = useState("All"), [rs, setRs] = useState("stars");
   const [prF, setPrF] = useState("All"), [prS, setPrS] = useState("updated"), [thm, setThm] = useState("Auto"), [q, setQ] = useState(""), [copied, setCopied] = useState(false);
-  const [me, setMe] = useState<string | null>(null), [hist, setHist] = useState<any[]>([]), [metric, setMetric] = useState("Stars"), [saved, setSaved] = useState("");
 
   const go = (v: string) => { setView(v); history.replaceState(null, "", location.search + "#" + v); window.scrollTo(0, 0); };
   async function lookup(s: string) {
@@ -35,7 +33,6 @@ export default function Page() {
     const u = new URLSearchParams(location.search).get("u"), h = location.hash.slice(1);
     if (VIEWS.some((v) => v[0] === h)) setView(h);
     try { setThm(localStorage.getItem("dp-theme") || "Auto"); } catch {}
-    fetch("/api/me").then((r) => r.json()).then((j) => setMe(j.login)).catch(() => {});
     if (u) { setInput(u); lookup(u); }
   }, []);
   useEffect(() => {
@@ -44,8 +41,6 @@ export default function Page() {
   }, [thm]);
 
   const p = d?.profile;
-  const loadHist = () => p && fetch("/api/history?u=" + p.user.login).then((r) => r.json()).then((j) => setHist(j.rows ?? [])).catch(() => {});
-  useEffect(() => { if (view === "trends") loadHist(); }, [view, p?.user.login]);
   const hits = useMemo(() => {
     const s = q.trim().toLowerCase(); if (!s || !p) return [];
     return [
@@ -83,10 +78,9 @@ export default function Page() {
             {q && <div className="dd">{hits.length ? hits.map((h, i) => <button key={i} onClick={() => { h.f(); setQ(""); }}>{h.t}<small>{h.k}</small></button>) : <p className="sub" style={{ padding: ".6rem" }}>No results.</p>}</div>}</div>}
           <form className="ctrl" style={{ flex: 1, maxWidth: 380 }} onSubmit={(e) => { e.preventDefault(); lookup(input); }}>
             <label htmlFor="lu" style={{ position: "absolute", left: -9999 }}>GitHub profile link or username</label>
-            <input className="field" id="lu" value={input} onChange={(e) => setInput(e.target.value)} placeholder="https://github.com/username" autoFocus />
+            <input className="field" id="lu" value={input} onChange={(e) => setInput(e.target.value)} onPaste={(e) => { const t = e.clipboardData.getData("text"); if (/github\.com\//i.test(t)) { e.preventDefault(); setInput(t); lookup(t); } }} placeholder="https://github.com/username" autoFocus />
             <button className="btn" disabled={busy}>{busy ? "Loading…" : "Analyze"}</button>
           </form>
-          {me ? <a className="btn ghost" href="/api/auth/signout">Sign out @{me}</a> : <a className="btn ghost" href="/api/auth/signin?callbackUrl=/">Sign in</a>}
         </header>
         <main>
           {err && <p role="alert" className="note bad">{err}</p>}
@@ -143,15 +137,6 @@ export default function Page() {
                 <div className="leg"><span><i style={{ background: "#5fc518" }} />Commits</span><span><i style={{ background: "#8b5cf6" }} />Pull requests</span><span><i style={{ background: "#3b82f6" }} />Reviews</span><span><i style={{ background: "#fbbf24" }} />Comments</span></div></section>
             </div>
             <section className="card"><h3>What they do on GitHub</h3><p className="sub">All events in the sample</p>{p.mix.map((m: any) => <div className="ll" key={m.name}>{m.name}<span>{m.value}</span></div>)}</section>
-          </>}
-
-          {p && view === "trends" && <>
-            <div className="ph"><div><h1>Trends</h1><p>Daily snapshots of public numbers for @{p.user.login}.</p></div>
-              {me && me.toLowerCase() === p.user.login.toLowerCase() && <button className="btn" onClick={async () => { setSaved("Saving…"); const r = await fetch("/api/snapshot", { method: "POST" }); setSaved(r.ok ? "Snapshot saved." : "Could not save. Check DATABASE_URL."); loadHist(); }}>Save snapshot now</button>}</div>
-            {saved && <p className="note">{saved}</p>}
-            {!me && <p className="note">Sign in as this GitHub user to start tracking. A daily job then records stars, followers, commits and open PRs. Signing in also shows your private repositories.</p>}
-            <section className="card"><Tabs v={metric} opts={Object.keys(MK)} on={setMetric} />
-              <div style={{ marginTop: "1rem" }}>{hist.length > 1 ? <Line pts={hist.map((h: any) => ({ x: h.day, y: h[MK[metric]] }))} /> : <p className="sub">A trend needs at least two daily snapshots. {hist.length} saved so far.</p>}</div></section>
           </>}
 
           {p && view === "insights" && <>
